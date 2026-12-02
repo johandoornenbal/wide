@@ -1,9 +1,78 @@
+#include <stdexcept>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <iostream>
 #include "../Source/WiderEngine.h"
 
+namespace {
+void comparisonChecks() {
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+    auto button=[&](const char* id)->juce::TextButton& {
+        auto* child=editor->getChildComponent(0)->findChildWithID(id);
+        if(auto* value=dynamic_cast<juce::TextButton*>(child)) return *value;
+        throw std::runtime_error("Missing comparison button");
+    };
+    auto require=[](bool ok,const char* message) {
+        if(!ok) throw std::runtime_error(message);
+    };
+    auto capture=[&] {
+        juce::MemoryBlock bytes;processor->getStateInformation(bytes);return bytes;
+    };
+    auto snapshot=[&] {
+        const auto bytes=capture();
+        auto xml=juce::AudioProcessor::getXmlFromBinary(bytes.getData(),int(bytes.getSize()));
+        require(xml!=nullptr,"Missing session XML");
+        return xml;
+    };
+    auto setSound=[&](float value,double db) {
+        processor->getParameters()[0]->setValueNotifyingHost(value);
+        auto xml=snapshot();
+        xml->setAttribute("matchDb",db);
+        xml->setAttribute("hasMatch",true);
+        juce::MemoryBlock edited;juce::AudioProcessor::copyXmlToBinary(*xml,edited);
+        processor->setStateInformation(edited.getData(),int(edited.getSize()));
+    };
+    require(!button("blindCompare").isEnabled(),"Blind comparison requires two slots");
+    setSound(.25f,-3);button("saveA").onClick();
+    require(!button("blindCompare").isEnabled(),"One slot enabled blind comparison");
+    setSound(.75f,4);button("saveB").onClick();
+    button("blindCompare").onClick();
+    const auto first=snapshot()->getIntAttribute("lastComparison");
+    require(first==0 || first==1,"Invalid blind assignment");
+    auto verify=[&](int slot) {
+        const auto xml=snapshot();
+        require(xml->getIntAttribute("lastComparison")==slot,"Wrong slot recalled");
+        require(std::abs(processor->getParameters()[0]->getValue()-(slot==0?.25f:.75f))<.00001f,
+                "Slot lost its parameter value");
+        require(xml->getBoolAttribute("hasMatch") && std::abs(xml->getDoubleAttribute("matchDb")-(slot==0?-3.:4.))<.00001,
+                "Slot lost its learned compensation");
+    };
+    for(int choice:{0,1,1,0,1}) {
+        button(choice==0?"blindOne":"blindTwo").onClick();
+        verify(first ^ choice);
+        for(auto* child:editor->getChildComponent(0)->getChildren()) {
+            const auto id=child->getComponentID();
+            require(child->isVisible()==(id=="blindOne" || id=="blindTwo" || id=="reveal"),"Blind view leaked controls");
+        }
+    }
+    button("reveal").onClick();
+    require(button(first==0?"recallB":"recallA").getToggleState(),"Reveal lost the active slot");
+    require(!button("blindOne").isVisible() && button("blindCompare").isVisible(),"Reveal did not restore the editor");
+    const auto stored=capture();
+    editor.reset();processor.reset(createPluginFilter());
+    processor->setStateInformation(stored.getData(),int(stored.getSize()));
+    editor.reset(processor->createEditor());
+    require(button("blindCompare").isEnabled(),"Session lost comparison slots");
+    button("recallA").onClick();verify(0);
+    button("recallB").onClick();verify(1);
+}
+}
+
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
+    try { comparisonChecks(); }
+    catch(const std::exception& e) { std::cerr<<e.what()<<'\n';return 80; }
+
     std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());
     if(p->getParameters().size()!=5 || !p->hasEditor()) return 1;
     p->setRateAndBufferSizeDetails(48000,512); p->prepareToPlay(48000,512);

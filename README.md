@@ -138,7 +138,7 @@ audio; **Finish Learning** accepts at least 3 seconds. The resulting gain remain
 fixed until you learn again or use **Reset Match**. Changing Width, Center or Mix
 may require learning again.
 
-**Match ON/OFF** preserves the learned gain. **A: Original / B: Processed** compares
+**Match ON/OFF** preserves the learned gain. **Listen: Original / Listen: Processed** compares
 the untouched input against processed audio with short switching fades. The display
 shows signed compensation and measured LUFS. Gain is capped at ±24 dB; this is not
 a limiter and does not guarantee peak headroom. Neutral full-wet Wider learns about
@@ -148,3 +148,21 @@ Learned gain and Match/A/B switches are recalled with sessions. Older sessions
 load without a learned adjustment. Matching uses bounded storage and does not
 allocate during audio processing. The correlation meter observes the final output.
 The implementation follows codex-tryout at `c60fa1b798b02b158287f14783efa18aaa85b721`.
+
+## Settings A/B and blind comparison
+
+Dial in one sound, learn its LUFS match if desired, then click **Save A**.
+Set up the second sound and click **Save B**. Click **A** or **B** to recall that
+snapshot immediately, including its learned gain, measured LUFS, Match
+ON/OFF, and Original/Processed setting. Edits affect the current sound.
+Click **Save A** or **Save B** again to replace that snapshot.
+
+With both slots saved, **Blind Compare** randomly assigns A and B to buttons
+**1** and **2** with equal odds for either assignment, then activates **1**.
+The assignment stays fixed while you switch between the two numbered
+buttons. Only **1**, **2**, and **Reveal** are visible. **Reveal** restores
+the editor, highlights the active A/B slot, and keeps it playing. Each new
+blind session draws a fresh assignment.
+
+The DAW project saves both snapshots and the current sound. Blind mode is
+temporary and reopens in the normal view when the project is loaded.
